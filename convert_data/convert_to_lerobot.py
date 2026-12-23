@@ -1,19 +1,13 @@
 import os
 import sys
-import shutil
 import tempfile
 from datetime import datetime
 import h5py
 import numpy as np
 from pathlib import Path
-from tqdm import tqdm
 from contextlib import contextmanager
 from typing import List
 
-from features import FEATURES
-from lerobot.common.datasets.lerobot_dataset import LeRobotDataset
-
-INSTRUCTION = "Example"
 DEFAULT_COLLECT = "teleop"
 
 
@@ -234,6 +228,14 @@ def load_hdf5_dataset(
     return _build_frames_from_arrays(data, cut_head=cut_head, cut_tail=cut_tail, frame_range=frame_range)
 
 
+def get_lerobot_dataset_class():
+    from lerobot.common.datasets.lerobot_dataset import CODEBASE_VERSION, LeRobotDataset
+
+    if CODEBASE_VERSION != "v2.1":
+        raise ValueError(f"Expected LeRobot v2.1, got {CODEBASE_VERSION}")
+    return LeRobotDataset
+
+
 def main(
     src_path: str,
     tgt_path: str,
@@ -243,28 +245,62 @@ def main(
     cut_tail: bool = False,
     zero_arm: str = "none",
     collect_label: str | None = None,
+    *,
+    instruction: str,
 ):
-    target_dir = f"{tgt_path}/{save_repoid}"
-    error_log_path = Path(f"error_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt")
-    if os.path.exists(target_dir):
-        print(f"[Init] Target folder exists, deleting: {target_dir}")
-        shutil.rmtree(target_dir)
-        print(f"[Init] Deleted: {target_dir}")
+    target_dir = Path(tgt_path) / save_repoid
+    if os.path.lexists(target_dir):
+        raise FileExistsError(f"Refusing to overwrite existing dataset path: {target_dir}")
 
-    print(f"[Init] Creating LeRobot dataset at: {target_dir}")
+    LeRobotDataset = get_lerobot_dataset_class()
+    if __package__:
+        from .features import FEATURES
+    else:
+        from features import FEATURES
+
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target_dir.parent) as tmp:
+        staged = Path(tmp) / "dataset"
+        dataset = None
+        try:
+            for frames in _iter_episodes(src_path, repo_ids, cut_head, cut_tail, zero_arm, collect_label):
+                if dataset is None:
+                    print(f"[Init] Creating LeRobot dataset at: {target_dir}")
+                    dataset = LeRobotDataset.create(
+                        root=staged,
+                        repo_id=save_repoid,
+                        fps=30,
+                        robot_type="agilex",
+                        features=FEATURES,
+                        image_writer_processes=24,
+                        image_writer_threads=12,
+                        video_backend="torchcodec",
+                    )
+                for frame in frames:
+                    dataset.add_frame(frame, task=instruction)
+                with suppress_stderr_on_success():
+                    dataset.save_episode()
+        finally:
+            if dataset is not None:
+                dataset.stop_image_writer()
+
+        if dataset is None:
+            raise ValueError("No episodes exported. Check the source paths, collect label and frame ranges.")
+        # Reserve the name exclusively, then replace our own empty directory on Linux.
+        target_dir.mkdir()
+        staged.rename(target_dir)
+    print("[Done] Conversion finished")
+
+
+def _iter_episodes(src_path, repo_ids, cut_head, cut_tail, zero_arm, collect_label):
+    """Yield valid segments and count each one after the caller saves it."""
+    from tqdm import tqdm
+
+    error_log_path = Path(f"error_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt")
     print(f"[Init] Error log file: {error_log_path}")
     if collect_label is not None:
         print(f"[Init] Converting contiguous collect == {collect_label!r} segments as episodes")
 
-    dataset = LeRobotDataset.create(
-        repo_id=f"{tgt_path}/{save_repoid}",
-        fps=30,
-        robot_type="agilex",
-        features=FEATURES,
-        image_writer_processes=24,
-        image_writer_threads=12,
-        video_backend="torchcodec",
-    )
     exclude_files = [
         # list of hdf5 files to exclude
     ]
@@ -318,11 +354,7 @@ def main(
                         frame_range=frame_range,
                     )
 
-                    for frame in frames:
-                        dataset.add_frame(frame, task=INSTRUCTION)
-
-                    with suppress_stderr_on_success():
-                        dataset.save_episode()
+                    yield frames
 
                     segment_text = ""
                     if collect_label is not None:
@@ -374,8 +406,6 @@ def main(
         else:
             print(f"[Repo Summary] {repo_id}: no episode converted successfully")
 
-    print("[Done] Conversion finished")
-
 
 if __name__ == "__main__":
     import argparse
@@ -423,7 +453,10 @@ if __name__ == "__main__":
         default=None,
         help="Only convert contiguous segments whose /collect label exactly matches this value.",
     )
+    parser.add_argument("--instruction", required=True, help="Task instruction for all exported episodes.")
     args = parser.parse_args()
+    if not args.instruction.strip():
+        parser.error("--instruction must not be blank")
     repo_ids = args.repo_ids
     save_repoid = args.save_repoid
     if save_repoid is None:
@@ -438,4 +471,5 @@ if __name__ == "__main__":
         cut_tail=args.cut_tail,
         zero_arm=args.zero_arm,
         collect_label=args.collect_label,
+        instruction=args.instruction,
     )

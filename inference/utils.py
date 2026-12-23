@@ -425,7 +425,7 @@ def save_inference_data(args, timesteps, actions, dataset_path, collect_labels=N
             data_dict[f"/observations/images/{cam_name}"].append(ts.observation["images"][cam_name])
 
     t0 = time.time()
-    with h5py.File(dataset_path + ".hdf5", "w", rdcc_nbytes=1024**2 * 2) as root:
+    with h5py.File(dataset_path + ".hdf5", "x", rdcc_nbytes=1024**2 * 2) as root:
         obs = root.create_group("observations")
         image = obs.create_group("images")
         for cam_name in args.camera_names:

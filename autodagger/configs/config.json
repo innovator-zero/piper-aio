@@ -1,0 +1,46 @@
+{
+  "task": "towel",
+  "profiles": {
+    "towel": {
+      "output": "<HDF5_OUTPUT_DIR>"
+    }
+  },
+  "robometer": {
+    "host": "127.0.0.1",
+    "port": 8002
+  },
+  "monitor": {
+    "camera": "cam_high",
+    "max_frames": 8,
+    "monitor_interval": 1.0,
+    "timeout": 120.0,
+    "use_frame_steps": false,
+    "progress_epsilon": 0.05,
+    "success_threshold": 0.5,
+    "dashboard_host": "127.0.0.1"
+  },
+  "student": {
+    "host": "127.0.0.1",
+    "port": 8000,
+    "dashboard_port": 8080,
+    "failure_timeout": 8,
+    "success_duration": 5
+  },
+  "teacher": {
+    "host": "127.0.0.1",
+    "port": 8001,
+    "dashboard_port": 8081,
+    "failure_timeout": 14,
+    "success_duration": 5
+  },
+  "collection": {
+    "ctrl_type": "joint",
+    "robometer_poll_interval": 0.05,
+    "publish_rate": 30,
+    "chunk_size": 50,
+    "delay": 4,
+    "exec_horizon": 40,
+    "min_smooth_steps": 8,
+    "max_publish_step": 10000
+  }
+}

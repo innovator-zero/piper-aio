@@ -12,6 +12,7 @@ Piper All In One is an imitation-learning stack for [AgileX Piper](https://globa
 
 ## 📰 News
 
+- **Dec 23 2026**: Update to v1.2, added support for [TILDE AutoDAgger](https://arxiv.org/abs/2610.25376).
 - **Oct 25 2026**: Update to v1.1, added support for async ensemble inference and human-guided DAgger.
 - **Apr 29 2026**: Repository released.
 
@@ -43,6 +44,7 @@ Piper All In One is an imitation-learning stack for [AgileX Piper](https://globa
     - [Asynchronous Inference](#asynchronous-inference)
     - [Asynchronous Ensemble Inference](#asynchronous-ensemble-inference)
     - [Human-guided DAgger Inference](#human-guided-dagger-inference)
+  - [TILDE AutoDAgger](#tilde-autodagger)
 - [🧩 Configuration Reference](#-configuration-reference)
   - [Task Configs](#task-configs)
   - [Policy Clients](#policy-clients)
@@ -53,6 +55,7 @@ Piper All In One is an imitation-learning stack for [AgileX Piper](https://globa
 
 ```text
 .
+├── autodagger/                        # AutoDAgger collection
 ├── camera_ws/                         # ROS workspace for RealSense cameras
 ├── piper_ws/                          # ROS workspace for Piper messages and launch files
 ├── collect_data/                      # Data collection, replay, and visualization scripts
@@ -150,15 +153,22 @@ bash piper_ws/scripts/can_config_dagger.sh
 
 #### Create Python Environments
 
-Create the main environment used by ROS control, collection, replay, and inference:
+From the repository root, create the shared environment for ROS control, collection, replay, inference and the AutoDAgger collector.
 
 ```bash
 conda create -y -n piperaio python=3.10
 conda activate piperaio
 
-pip install python-can piper_sdk
-pip install empy==3.3.4 rospkg catkin_pkg numpy==1.26.4 h5py opencv-python matplotlib
+python -m pip install -r requirements.txt
 conda install -y libffi==3.3
+```
+
+For inference, install the client package for your policy server in the `piperaio` environment. If your inference code already includes the client, you only need to install its dependencies.
+
+The default policy (`--model openpi`) requires `openpi-client`. In the command below, replace `/path/to/openpi` with the path to your OpenPI checkout.
+
+```bash
+python -m pip install /path/to/openpi/packages/openpi-client
 ```
 
 If you plan to convert collected data to the [LeRobot](https://github.com/huggingface/lerobot) dataset format, create a separate conda environment for LeRobot (dataset `v2.1`, commit `2b71789`):
@@ -171,7 +181,7 @@ conda install -y ffmpeg -c conda-forge
 
 cd lerobot
 pip install -e .
-pip install datasets==3.6.0
+pip install datasets==3.6.0 h5py tqdm PyYAML
 cd ..
 ```
 
@@ -354,11 +364,6 @@ python convert_data/dataset_filter.py --root_dir ~/data/test --std_threshold 5.0
 
 `--root_dir` should point to `{dataset_dir}/{task_name}`. The script analyzes `observations/qpos` and `action`, then reports files with values outside the standard-deviation threshold configured by `--std_threshold`.
 
-Before conversion, edit [`convert_data/convert_to_lerobot.py`](convert_data/convert_to_lerobot.py):
-
-- Set `INSTRUCTION` to the language instruction used for training.
-- Add any rejected HDF5 episode paths to `exclude_files`.
-
 Convert one or more task directories to a LeRobot v2.1 dataset using the feature schema in [`convert_data/features.py`](convert_data/features.py):
 
 ```bash
@@ -369,9 +374,12 @@ python convert_data/convert_to_lerobot.py \
   --tgt_path ~/lerobot \
   --repo_ids test \
   --save_repoid test \
+  --instruction "Test." \
   --cut_head \
   --cut_tail
 ```
+
+To skip individual HDF5 files, add their paths to `exclude_files`.
 
 Useful options:
 
@@ -379,10 +387,13 @@ Useful options:
 - `--tgt_path`: output root for the converted LeRobot dataset.
 - `--repo_ids`: one or more task names to convert, which correspond to `{task_name}`.
 - `--save_repoid`: output dataset name. Defaults to the first `--repo_ids` value.
+- `--instruction`: set the task instruction.
 - `--cut_head` / `--no-cut_head`: trim or keep still frames at the start.
 - `--cut_tail` / `--no-cut_tail`: trim or keep still frames at the end.
 - `--zero_arm`: use `left` or `right` to overwrite that arm's 7 joint/action/eef dimensions with zeros.
 - `--collect_label`: optionally convert only contiguous `/collect` spans with this exact label. For example, `--collect_label dagger` saves each DAgger span as a separate LeRobot episode.
+
+If `{tgt_path}/{save_repoid}` already exists, conversion stops with `FileExistsError` and leaves the existing data untouched. Choose a new dataset name or output directory.
 
 ### Run Policy Inference
 
@@ -515,6 +526,10 @@ During human takeover:
 
 This runner always enables recording. Policy frames are labeled `rollout`, and collected human takeover frames are labeled `dagger`. Both are saved in the same `{save_dir}/episode_{episode_idx}.hdf5` file when the episode is saved. Use `--collect_label dagger` in the visualization or conversion scripts to select the takeover data.
 
+### TILDE AutoDAgger
+
+For AutoDAgger usage, refer to [TILDE](https://github.com/hku-sail/TILDE).
+
 ## 🧩 Configuration Reference
 
 ### Task Configs
@@ -587,7 +602,14 @@ Shape conventions:
 
 - RGB images: `(T, 480, 640, 3)`, `uint8`.
 - Joint state `qpos` (6-DoF + gripper), velocity `qvel`, effort `effort`, end-effector pose `eef_pose` (xyz + rpy + gripper), and action arrays: `(T, 14)`, representing left arm 7 dimensions followed by right arm 7 dimensions.
-- `/collect`: per-frame string label, for example `teleop`, `rollout`, or `dagger`.
+- `/collect`: a string label identifying who controlled the robot at each frame.
+
+  | Label     | Action source                                      |
+  | --------- | -------------------------------------------------- |
+  | `teleop`  | Human demonstration recorded through teleoperation |
+  | `rollout` | Policy execution                                   |
+  | `dagger`  | Human takeover during HG-DAgger                    |
+  | `teacher` | Teacher recovery during AutoDAgger collection      |
 
 ## 🙏 Acknowledgements
 

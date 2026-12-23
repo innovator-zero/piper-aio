@@ -1,0 +1,20 @@
+# Piper and AutoDAgger on Linux with Python 3.10 and ROS 1
+python-can
+piper_sdk
+empy==3.3.4
+rospkg
+catkin_pkg
+
+# Collection, replay and visualization
+numpy==1.26.4
+h5py
+opencv-python
+matplotlib
+PyYAML
+dm-env
+
+# Policy client
+pillow>=9.0.0
+msgpack>=1.0.5
+typing-extensions>=4.4
+websockets>=13,<16

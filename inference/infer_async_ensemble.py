@@ -11,9 +11,12 @@ from collections import deque
 import numpy as np
 import rospy
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from clients import OpenpiClient
-from utils import (
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if PROJECT_ROOT not in sys.path:
+    sys.path.append(PROJECT_ROOT)
+
+from inference.clients import OpenpiClient
+from inference.utils import (
     InferenceDataRecorder,
     apply_fixed_arms_to_initial_pose,
     check_keyboard_input,
@@ -23,10 +26,6 @@ from utils import (
     handle_interactive_mode,
     process_action,
 )
-
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if PROJECT_ROOT not in sys.path:
-    sys.path.append(PROJECT_ROOT)
 
 from ros_operator import RosOperator
 
@@ -449,7 +448,7 @@ def model_inference(args, config, ros_operator):
         ros_operator.follower_arm_publish_continuous(left0, right0)
 
 
-def get_arguments():
+def build_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--max_publish_step",
@@ -685,8 +684,11 @@ def get_arguments():
         required=False,
     )
 
-    args = parser.parse_args()
-    return args
+    return parser
+
+
+def get_arguments():
+    return build_parser().parse_args()
 
 
 def main():

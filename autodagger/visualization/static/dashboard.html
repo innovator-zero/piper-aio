@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TILDE · AutoDAgger | OpenPI + Robometer</title>
+<style>
+  :root {
+    /* TILDE, Figures 2 and 3. Darker inks keep labels readable on the figure fills. */
+    --blue: #6c8ebf; --sky: #dae8fc; --sage: #d5e8d4;
+    --cream: #fff2cc; --yellow: #ffe374;
+    --blue-ink: #2e5689; --green-ink: #285e40; --gold-ink: #795313;
+    --green: #398054; --gold: #c18212;
+    --ink: #1c2a40; --muted: #586a81; --border: #dce3ec; --paper: #fff;
+    --danger: #b03233; --alert: #fff1ef;
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: 0; color: var(--ink); background: #f5f8fc;
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .wrap { width: min(94%, 1380px); margin: 0 auto }
+  header { background: var(--paper); border-bottom: 1px solid var(--border) }
+  .row, h2, button, .legend, .label { display: flex; align-items: center; gap: 9px }
+  .top { min-height: 78px; gap: 16px }
+  .brand { font-size: 23px; font-weight: 800; letter-spacing: .035em; gap: 7px }
+  .brand svg { width: 40px; height: 32px }
+  h1 { font-size: 21px; font-weight: 600; letter-spacing: -.03em; padding-left: 17px;
+       border-left: 1px solid #cdd6e2; margin: 0 }
+  button {
+    margin-left: auto; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    padding: 10px 16px; border: 1px solid #efcf59; background: var(--yellow);
+    color: #493900; border-radius: 10px;
+  }
+  button:hover { filter: brightness(.96) }
+  button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+  button:disabled { opacity: .6; cursor: wait }
+  svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
+        stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+  .instruction { gap: 16px; margin: 26px 0 21px; font-size: 18px; font-weight: 500; letter-spacing: -.015em }
+  #episode { flex: none; background: #e5edf9; color: var(--blue-ink); padding: 6px 12px;
+             border-radius: 8px; font-size: 14px; font-weight: 650; letter-spacing: 0 }
+  #task, #error { overflow-wrap: anywhere }
+  .grid { display: grid; grid-template-columns: minmax(0,1.23fr) minmax(0,1fr); gap: 20px; margin-bottom: 28px }
+  .panel { background: var(--paper); border: 1px solid var(--border); border-radius: 16px;
+           box-shadow: 0 3px 8px #1c375906; padding: 20px; min-width: 0 }
+  .video-panel { display: flex; flex-direction: column }
+  h2 { font-size: 17px; font-weight: 650; letter-spacing: -.02em; margin: 0 }
+  .video-head { justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap }
+  #status { font-size: 13px; font-weight: 600; color: var(--muted); background: #edf1f7;
+            border-radius: 20px; padding: 5px 11px; gap: 7px }
+  #status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+  #status.live { color: var(--green-ink); background: var(--sage) }
+  .view { position: relative; display: grid; place-items: center; flex: 1;
+          width: 100%; aspect-ratio: var(--frame-ratio, 4 / 3); min-height: 245px; border-radius: 10px;
+          background: #eef2f8; color: var(--muted); overflow: hidden }
+  #camera { position: absolute; width: 100%; height: 100%; object-fit: contain; background: #17202d }
+  .video-panel.failure { border-color: var(--danger); box-shadow: 0 0 0 2px var(--danger) }
+  #alert, #error:not(:empty), #status.problem { color: var(--danger); background: var(--alert) }
+  #alert, #error:not(:empty) { padding: 10px 14px; margin-bottom: 12px;
+                              font-weight: 600; border-radius: 8px; white-space: pre-wrap }
+  #meta { display: grid; grid-template-columns: repeat(3,1fr); margin: 20px 0 0 }
+  #meta div + div { border-left: 1px solid var(--border); padding-left: 20px }
+  dt { color: var(--muted); font-size: 13px }
+  dd { font-size: 21px; font-weight: 600; margin: 3px 0 0 }
+  .metrics { display: grid; gap: 16px; grid-template-rows: auto 1fr 1fr; min-width: 0 }
+  .cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px }
+  .card { padding: 16px 18px; border-radius: 14px }
+  .progress { background: var(--sky); color: var(--blue-ink) }
+  .success { background: var(--sage); color: var(--green-ink) }
+  .success.pending { background: #e8edf3; color: #47586f }
+  .success.failed { background: #ffe2df; color: var(--danger) }
+  .probability { background: var(--cream); color: var(--gold-ink) }
+  .label { font-size: 14px; font-weight: 550; gap: 7px }
+  .value { font-size: clamp(26px,2.5vw,36px); margin-top: 8px; font-weight: 680;
+           letter-spacing: -.035em; line-height: 1.2 }
+  .plot { display: flex; flex-direction: column; padding-bottom: 14px }
+  .plot-head { justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px }
+  .legend { font-size: 12px; color: var(--muted); gap: 6px }
+  .legend::before { content: ""; width: 17px; border-top: 3px solid var(--blue) }
+  .legend.binary::before { border-top: 3px dashed var(--green) }
+  .legend.prob::before { border-color: var(--gold) }
+  .canvas-box { position: relative; flex: 1; min-height: 133px }
+  canvas { position: absolute; width: 100%; height: 100% }
+  .sub { color: var(--muted); font-size: 14px }
+  @media(max-width:1100px) {
+    .card { padding: 14px 11px } .label { font-size: 13px; gap: 4px }
+    .panel { padding: 15px } .grid { gap: 14px }
+  }
+  @media(max-width:930px) {
+    .grid { grid-template-columns: minmax(0,1fr) }
+    .view { min-height: 0; max-height: 500px }
+    .canvas-box { min-height: 170px }
+    .sub { display: none }
+  }
+  @media(max-width:560px) {
+    .top { gap: 9px; min-height: 64px } .brand { font-size: 16px; gap: 3px }
+    .brand svg { width: 25px } h1 { padding-left: 9px; font-size: 16px }
+    button { padding: 8px; font-size: 12px; gap: 4px }
+    .instruction { flex-direction: column; align-items: start; gap: 8px; font-size: 16px; margin: 16px 0 }
+    .cards { gap: 6px } .card { padding: 13px 9px } .label svg { display: none }
+    .label, dt { font-size: 12px } dd { font-size: 17px }
+    #meta div + div { padding-left: 9px }
+    .value { font-size: 24px } .metrics { gap: 12px } h2 { font-size: 16px }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap row top">
+    <div class="brand row">
+      <svg aria-hidden="true" viewBox="0 0 44 32"><path d="M4 21C16 -3 25 39 40 11" stroke="var(--blue)" stroke-width="6"/><circle cx="31" cy="5" r="4.5" stroke="none" fill="var(--yellow)"/></svg>
+      TILDE
+    </div>
+    <h1>AutoDAgger</h1>
+    <span class="sub">OpenPI + Robometer</span>
+    <button id="reset" type="button">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg>
+      Reset episode
+    </button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="row instruction"><span id="episode">Episode —</span><span id="task">Waiting for task</span></div>
+  <div class="grid">
+    <section id="video-panel" class="panel video-panel">
+      <div class="row video-head">
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3z"/></svg>Camera feed</h2>
+        <span class="row" id="status">Connecting</span>
+      </div>
+      <div id="alert" role="alert" hidden></div>
+      <div id="error" role="alert"></div>
+      <div class="view">
+        <span id="placeholder">Waiting for a camera frame</span>
+        <img id="camera" alt="Robot workspace" hidden>
+      </div>
+      <dl id="meta">
+        <div><dt>Policy requests</dt><dd id="requests">—</dd></div>
+        <div><dt>Dropped jobs</dt><dd id="dropped">—</dd></div>
+        <div><dt>Scoring latency</dt><dd id="latency">—</dd></div>
+      </dl>
+    </section>
+    <section class="metrics" aria-label="Robometer scores">
+      <div class="cards">
+        <div class="card progress">
+          <div class="label"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 18 7-8 5 4 8-10m-7 0h7v7"/></svg>Progress</div>
+          <div class="value" id="progress">—</div>
+        </div>
+        <div id="success-card" class="card success pending">
+          <div class="label"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path id="success-symbol" d="M8 12h8"/></svg>Success</div>
+          <div class="value" id="binary">—</div>
+        </div>
+        <div class="card probability">
+          <div class="label"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17a9 9 0 1 1 16 0H4zM12 17l4-9"/></svg>Probability</div>
+          <div class="value" id="prob">—</div>
+        </div>
+      </div>
+      <div class="panel plot">
+        <div class="row plot-head"><h2>Task progress</h2><span class="legend">Progress</span></div>
+        <div class="canvas-box"><canvas id="pchart" aria-label="Task progress over time"></canvas></div>
+      </div>
+      <div class="panel plot">
+        <div class="row plot-head">
+          <h2>Task success</h2>
+          <div class="row"><span class="legend binary">Success</span><span class="legend prob">Probability</span></div>
+        </div>
+        <div class="canvas-box"><canvas id="schart" aria-label="Binary success and probability over time"></canvas></div>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const colors = getComputedStyle(document.documentElement);
+const ink = name => colors.getPropertyValue('--' + name).trim();
+
+function chart(id, samples, series) {
+  const canvas = el(id), dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const left = 40, right = w - 17, top = 11, bottom = h - 27;
+  const end = Math.max(1, samples.at(-1)?.elapsed || 0);
+  const x = t => left + (right - left) * t / end;
+  const y = v => bottom - Math.min(1, Math.max(0, v)) * (bottom - top);
+  ctx.font = '12px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = ink('muted');
+  ctx.strokeStyle = ink('border');
+  for (let i = 0; i <= 4; i++) {
+    const v = i / 4;
+    ctx.fillText(v.toFixed(2), left - 10, y(v));
+    ctx.beginPath();
+    ctx.moveTo(left, y(v));
+    ctx.lineTo(right, y(v));
+    ctx.stroke();
+  }
+  ctx.textAlign = 'center';
+  if (!samples.length) {
+    ctx.fillText('Waiting for scores', (left + right) / 2, y(.625));
+    return;
+  }
+  const ticks = Math.min(w < 400 ? 3 : 5, Math.max(1, Math.floor(end * 10)));
+  for (let i = 0; i <= ticks; i++) {
+    const t = end * i / ticks;
+    ctx.textAlign = i === ticks ? 'right' : 'center';
+    ctx.fillText(Number(t.toFixed(end < 10 ? 1 : 0)) + 's', x(t) + (i === ticks ? 8 : 0), h - 8);
+  }
+  for (const [key, color, step] of series) {
+    const line = new Path2D();
+    const stroke = ink(color);
+    let prev;
+    for (const sample of samples) {
+      const px = x(sample.elapsed), py = y(sample[key]);
+      if (prev === undefined) line.moveTo(px, py);
+      else {
+        if (step) line.lineTo(px, prev);
+        line.lineTo(px, py);
+      }
+      prev = py;
+    }
+    if (!step) {
+      const fill = new Path2D(line);
+      fill.lineTo(x(samples.at(-1).elapsed), bottom);
+      fill.lineTo(x(samples[0].elapsed), bottom);
+      const fade = ctx.createLinearGradient(0, top, 0, bottom);
+      fade.addColorStop(0, stroke + '35');
+      fade.addColorStop(1, stroke + '04');
+      ctx.fillStyle = fade;
+      ctx.fill(fill);
+    }
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = step ? 2 : 2.8;
+    ctx.lineJoin = 'round';
+    ctx.setLineDash(step ? [6, 4] : []);
+    ctx.stroke(line);
+    ctx.fillStyle = stroke;
+    ctx.beginPath();
+    ctx.arc(x(samples.at(-1).elapsed), prev, 4, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+}
+
+function render(state) {
+  const samples = state.samples, latest = samples.at(-1);
+  el('episode').textContent = 'Episode ' + state.episode;
+  el('task').textContent = state.task || 'No prompt';
+  el('status').textContent = state.status.charAt(0).toUpperCase() + state.status.slice(1);
+  el('status').classList.toggle('live', state.status === 'live');
+  el('status').classList.toggle('problem', !!state.error || state.failure);
+  el('video-panel').classList.toggle('failure', state.failure);
+  el('alert').hidden = !state.failure;
+  el('alert').textContent = state.failure ? 'Failure · Progress stalled for ' + state.progress_stalled_seconds.toFixed(1) + ' s' : '';
+  el('requests').textContent = state.policy_requests;
+  el('dropped').textContent = state.dropped_monitor_jobs;
+  el('latency').textContent = latest?.latency_ms != null ? Math.round(latest.latency_ms) + ' ms' : '—';
+  el('error').textContent = state.error || '';
+  el('progress').textContent = latest ? latest.progress.toFixed(3) : '—';
+  el('prob').textContent = latest ? latest.success_probability.toFixed(3) : '—';
+  el('success-card').classList.toggle('pending', !latest?.success);
+  el('success-card').classList.toggle('failed', state.failure);
+  el('success-symbol').setAttribute('d', state.failure ? 'M9 9l6 6M15 9l-6 6' : latest?.success ? 'm8 12 3 3 5-6' : 'M8 12h8');
+  el('binary').textContent = latest ? (latest.success ? 'YES' : 'NO') : '—';
+  chart('pchart', samples, [['progress', 'blue', false]]);
+  chart('schart', samples, [['success_probability', 'gold', false], ['success', 'green', true]]);
+}
+
+const camera = el('camera');
+camera.onload = () => {
+  camera.parentElement.style.setProperty('--frame-ratio', camera.naturalWidth + ' / ' + camera.naturalHeight);
+  camera.hidden = false;
+  el('placeholder').hidden = true;
+};
+camera.onerror = () => { camera.hidden = true; el('placeholder').hidden = false; };
+
+async function update() {
+  try {
+    const response = await fetch('/api/state', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Dashboard returned HTTP ' + response.status);
+    render(await response.json());
+    camera.src = '/frame.jpg?t=' + Date.now();
+  } catch (error) {
+    el('status').textContent = 'Disconnected';
+    el('status').className = 'row problem';
+    el('error').textContent = error.message;
+  }
+}
+
+async function resetEpisode() {
+  el('reset').disabled = true;
+  try {
+    const response = await fetch('/api/reset', { method: 'POST' });
+    if (!response.ok) throw new Error('Reset failed with HTTP ' + response.status);
+    await update();
+  } catch (error) {
+    el('error').textContent = error.message;
+  } finally {
+    el('reset').disabled = false;
+  }
+}
+el('reset').addEventListener('click', resetEpisode);
+setInterval(update, 200);
+update();
+</script>
+</body>
+</html>
